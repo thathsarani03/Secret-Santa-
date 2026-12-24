@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SECRET SANTA</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;background:radial-gradient(circle at 50% 0,#0f6b4a,#063524 55%,#02190f);color:#fff8e7;font-family:system-ui,sans-serif;text-align:center;padding:0 16px 40px;overflow-x:hidden}
+.lights{display:flex;justify-content:space-between;border-top:2px solid #0b0b0b;margin:0 -16px}
+.lights i{width:12px;height:18px;border-radius:50%;animation:blink 1.4s infinite alternate}
+@keyframes blink{to{opacity:.3}}
+h1{font-family:Georgia,serif;font-size:clamp(2.1rem,11vw,3.6rem);color:#f4c542;margin:28px 0 6px;text-shadow:0 3px 0 #8d1020}
+main{max-width:420px;margin:20px auto}
+.card{background:#ffffff12;border:2px solid #f4c542;border-radius:20px;padding:22px}
+select,input,.btn{width:100%;font-size:1.15rem;padding:14px;border-radius:12px;border:0;margin-top:12px;text-align:center}
+.btn{background:#c1172f;color:#fff;font-weight:700;border:2px solid #f4c542;cursor:pointer}
+.boxes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
+.box{aspect-ratio:1;border:0;border-radius:12px;cursor:pointer;font-size:0;background:linear-gradient(90deg,transparent 42%,#f4c542 42% 58%,transparent 58%),linear-gradient(transparent 42%,#f4c542 42% 58%,transparent 58%),#c1172f;box-shadow:0 6px 12px #0008}
+.box:nth-child(even){background-color:#14805a}
+.box:hover:enabled{transform:translateY(-4px)}
+.box.tree,.box.tree:nth-child(even){background:#ffffff14;box-shadow:none;font-size:3.2rem;cursor:default}
+.who{font-size:2.6rem;font-family:Georgia,serif;color:#f4c542;margin:14px 0;overflow-wrap:anywhere}
+#msg{min-height:1.5em;margin-top:14px;color:#ffd7d7}
+[hidden]{display:none!important}
+.flake{position:fixed;top:-20px;pointer-events:none;animation:fall linear infinite;opacity:.7}
+@keyframes fall{to{transform:translateY(110vh) rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="lights" id="lights"></div>
+<h1>SECRET SANTA</h1>
+<p>🎄 Christmas 2026 🎁</p>
+<main class="card">
+  <form id="login">
+    <p>Choose your name and enter your PIN</p>
+    <select id="name" required><option value="">Your name</option></select>
+    <input id="pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="4-digit PIN" autocomplete="off" required>
+    <button class="btn">Enter 🎅</button>
+  </form>
+  <section id="pick" hidden>
+    <p>Tap one gift box. You can pick only once!</p>
+    <div class="boxes" id="boxes"></div>
+  </section>
+  <section id="result" hidden>
+    <p>You are Secret Santa for</p>
+    <div class="who" id="who"></div>
+    <p>Keep it secret! 🤫</p>
+    <button class="btn" id="out">Hide and log out</button>
+  </section>
+  <p id="msg" role="status"></p>
+</main>
+<script>
+// Your Supabase details
+const SUPABASE_URL = "https://rxhdtltqputcnnrxzlti.supabase.co";
+const SUPABASE_KEY = "sb_publishable_DQChTz8qeJRlEe5wdC4kfg_j3zkk_tV";
+
+const $ = id => document.getElementById(id);
+const names = ["Heera","Himadi","Sithaki","Dewali","Wela","Thubani","Binara"];
+names.forEach(n => $("name").add(new Option(n, n)));
+const wanted = new URLSearchParams(location.search).get("name");
+if (names.includes(wanted)) $("name").value = wanted;
+
+let busy = false;
+async function play(box) {
+  if (busy) return;
+  busy = true;
+  $("msg").textContent = "Please wait…";
+  try {
+    const headers = {"Content-Type": "application/json", apikey: SUPABASE_KEY};
+    if (SUPABASE_KEY.startsWith("eyJ")) headers.Authorization = "Bearer " + SUPABASE_KEY;
+    const res = await fetch(SUPABASE_URL.replace(/\/(rest\/v1)?\/?$/, "") + "/rest/v1/rpc/ss_play", {
+      method: "POST", headers,
+      body: JSON.stringify({p_name: $("name").value, p_pin: $("pin").value, p_box: box})
+    });
+    if (!res.ok) throw new Error("Error " + res.status);
+    const data = await res.json();
+    if (!data.ok) { $("msg").textContent = data.error; return; }
+    $("msg").textContent = data.note || "";
+    [...$("boxes").children].forEach((b, i) => {
+      const taken = data.taken.includes(i + 1);
+      b.disabled = taken;
+      b.classList.toggle("tree", taken);
+      b.textContent = taken ? "🎄" : "";
+      b.setAttribute("aria-label", "Gift box " + (i + 1) + (taken ? ", taken" : ""));
+    });
+    $("login").hidden = true;
+    $("pick").hidden = !!data.receiver;
+    $("result").hidden = !data.receiver;
+    $("who").textContent = data.receiver || "";
+  } catch (e) {
+    $("msg").textContent = "Could not connect. Please try again. (" + e.message + ")";
+  } finally { busy = false; }
+}
+$("login").onsubmit = e => { e.preventDefault(); play(null); };
+$("out").onclick = () => location.reload();
+for (let i = 1; i <= 7; i++) {
+  const b = document.createElement("button");
+  b.className = "box"; b.setAttribute("aria-label", "Gift box " + i);
+  b.onclick = () => play(i);
+  $("boxes").append(b);
+}
+// Lights and snow
+const colours = ["#ff4d5e","#f4c542","#4ade80","#60a5fa"];
+for (let i = 0; i < 18; i++) {
+  const l = document.createElement("i"), c = colours[i % 4];
+  l.style.cssText = `background:${c};box-shadow:0 0 12px ${c};animation-delay:${i % 3 * .4}s`;
+  $("lights").append(l);
+}
+for (let i = 0; i < 30; i++) {
+  const f = document.createElement("span");
+  f.className = "flake"; f.textContent = "❄";
+  f.style.cssText = `left:${Math.random()*97}%;font-size:${8+Math.random()*14}px;animation-duration:${7+Math.random()*9}s;animation-delay:-${Math.random()*15}s`;
+  document.body.append(f);
+}
+</script>
+</body>
+</html>
